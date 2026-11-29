@@ -18,7 +18,6 @@ def admin_access_guard(view_func):
     return _wrapped_view
 
 
-# Оборачиваем стандартный вход в админку Django нашей проверкой прав (403 вместо чужой формы входа)
 admin.site.login = admin_access_guard(admin.site.login)
 
 

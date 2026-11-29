@@ -25,11 +25,9 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
 
-    # Сторонние библиотеки
     'bootstrap',
     'simple_history',
 
-    # Наши приложения (из папки apps/)
     'core',
     'users',
     'cards',
@@ -71,7 +69,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-# База данных читается автоматически из .env (SQLite или PostgreSQL)
 DATABASES = {
     'default': env.db(
         'DATABASE_URL',
@@ -79,10 +76,8 @@ DATABASES = {
     )
 }
 
-# Указываем нашу кастомную модель пользователя
 AUTH_USER_MODEL = 'users.User'
 
-# Строгая проверка сложности паролей
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -99,7 +94,6 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-# Защита сессий и заголовков безопасности
 SESSION_COOKIE_AGE = 1209600
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
@@ -112,13 +106,11 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = env.bool('CSRF_COOKIE_SECURE', default=False)
     SECURE_BROWSER_XSS_FILTER = True
 
-# Локализация под РФ
 LANGUAGE_CODE = 'ru-ru'
 TIME_ZONE = 'Europe/Moscow'
 USE_I18N = True
 USE_TZ = True
 
-# Статические файлы
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
@@ -134,15 +126,12 @@ if not DEBUG:
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Куда перенаправлять при входе/выходе
 LOGIN_URL = '/staff/login/'
 LOGIN_REDIRECT_URL = '/staff/dashboard/'
 LOGOUT_REDIRECT_URL = '/'
 
-# Инвайт-код для учителей читается из .env
 TEACHER_INVITE_CODE = env('TEACHER_INVITE_CODE', default='GIM16-2026-TEACH')
 
-# Настройки электронной почты
 EMAIL_BACKEND = env(
     'EMAIL_BACKEND',
     default='django.core.mail.backends.console.EmailBackend',

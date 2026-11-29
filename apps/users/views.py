@@ -143,7 +143,7 @@ class UserProfileView(LoginRequiredMixin, FormView):
         return kwargs
 
     def form_valid(self, form):
-        user: User = self.request.user  # type: ignore[assignment]
+        user: User = self.request.user
         user.last_name = form.cleaned_data['last_name'].strip()
         user.first_name = form.cleaned_data['first_name'].strip()
 

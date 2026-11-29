@@ -25,7 +25,6 @@ class StudentImportView(HeadTeacherRequiredMixin, FormView):
         uploaded_file = form.cleaned_data['file']
         trimester = form.cleaned_data['trimester']
 
-        # Защита от слишком больших файлов (максимум 5 МБ)
         if uploaded_file.size > 5 * 1024 * 1024:
             form.add_error('file', 'Размер файла не должен превышать 5 МБ.')
             return self.form_invalid(form)

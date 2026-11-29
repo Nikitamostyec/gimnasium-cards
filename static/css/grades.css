@@ -336,7 +336,6 @@
     text-transform: uppercase;
 }
 
-/* История: ровно 5 кружков в ряд, расстояние между ними — 0 */
 .grades-history-list {
     display: grid;
     grid-template-columns: repeat(5, 38px);
@@ -368,21 +367,18 @@
     margin: 0;
 }
 
-/* 1–4 красные */
 .grade-red {
     border-color: #e7b4aa;
     background: #f2c5bd;
     color: #8b4036;
 }
 
-/* 5–7 жёлтые */
 .grade-yellow {
     border-color: #e9d28a;
     background: #f6df8b;
     color: #705414;
 }
 
-/* 8–10 зелёные */
 .grade-green {
     border-color: #b9d0b2;
     background: #d6e8cf;
@@ -400,7 +396,6 @@
     border-top: 1px solid #eef0e8;
 }
 
-/* Выбор оценки: 10 оценок + 2 управляющие кнопки = 3 × 4 */
 .grades-grade-picker {
     display: grid;
     grid-template-columns: repeat(4, 44px);
@@ -580,10 +575,6 @@
     }
 }
 
-/* =========================================
-   ПОЛНОЭКРАННЫЙ ФОН И АДАПТАЦИЯ
-   ========================================= */
-
    html,
    body {
        width: 100%;
@@ -621,14 +612,12 @@
        overflow-wrap: anywhere;
    }
    
-   /* Ноутбуки */
    @media (min-width: 601px) and (max-width: 1100px) {
        .grades-shell {
            width: 100%;
        }
    }
    
-   /* Телефоны */
    @media (max-width: 600px) {
        .grades-page {
            padding-left: 12px;
@@ -644,19 +633,16 @@
        }
    }
    
-/* Центрирование кнопок выбора оценок */
 .grades-grade-picker {
     justify-content: center;
     margin-left: auto;
     margin-right: auto;
 }
 
-/* Заголовок над кнопками тоже по центру */
 .grades-picker-title {
     text-align: center;
 }
 
-/* Увеличение кружочков выбора оценок */
 .grades-grade-picker {
     grid-template-columns: repeat(4, 50px);
     grid-template-rows: repeat(3, 50px);
@@ -670,7 +656,6 @@
     font-size: 17px;
 }
 
-/* Немного увеличиваем кружочки истории */
 .grades-history-list {
     grid-template-columns: repeat(5, 42px);
 }
@@ -681,21 +666,18 @@
     font-size: 16px;
 }
 
-/* Сужаем основную область калькулятора */
 .grades-shell {
     width: min(100% - 40px, 950px);
     margin-left: auto;
     margin-right: auto;
 }
 
-/* На небольших экранах оставляем почти всю ширину */
 @media (max-width: 600px) {
     .grades-shell {
         width: 100%;
     }
 }
 
-/* История оценок — увеличенные кружочки с промежутками */
 .grades-history-list {
     grid-template-columns: repeat(5, 44px);
     column-gap: 7px;
@@ -708,7 +690,6 @@
     font-size: 17px;
 }
 
-/* Адаптация для телефонов */
 @media (max-width: 600px) {
     .grades-history-list {
         grid-template-columns: repeat(5, 38px);
@@ -722,7 +703,6 @@
     }
 }
 
-/* Сворачивание предметов */
 
 .grades-subject-heading {
     display: flex;

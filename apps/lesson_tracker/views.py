@@ -16,10 +16,6 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from .models import SavedLesson
 
 
-# ---------------------------------------------------------
-# Проверка доступа
-# ---------------------------------------------------------
-
 def teacher_required(view_func):
     @wraps(view_func)
     def wrapper(request, *args, **kwargs):
@@ -35,10 +31,6 @@ def teacher_required(view_func):
 
     return wrapper
 
-
-# ---------------------------------------------------------
-# Работа с состоянием урока
-# ---------------------------------------------------------
 
 def _get_state(request):
     if 'lesson' not in request.session:
@@ -73,10 +65,6 @@ def _calc_grade(student):
 
     return min(student['points'], 10)
 
-
-# ---------------------------------------------------------
-# Обработка ФИО
-# ---------------------------------------------------------
 
 def _extract_surname_and_name(row, col_idx):
     skip_words = {
@@ -185,10 +173,6 @@ def _detect_columns(rows):
 
     return columns, best_col
 
-
-# ---------------------------------------------------------
-# Excel
-# ---------------------------------------------------------
 
 def _write_styled_sheet(ws, rows_data):
     ws.append(['Фамилия Имя', 'Оценка'])
@@ -308,10 +292,6 @@ def _excel_response(wb, raw_name):
     return response
 
 
-# ---------------------------------------------------------
-# Главная страница журнала
-# ---------------------------------------------------------
-
 @teacher_required
 def index(request):
     teacher_code = str(request.user.pk)
@@ -352,10 +332,6 @@ def index(request):
         'error': request.session.pop('import_error', None),
     })
 
-
-# ---------------------------------------------------------
-# Импорт файла МЭШ
-# ---------------------------------------------------------
 
 @teacher_required
 def import_file(request):
@@ -486,10 +462,6 @@ def cancel_import(request):
     return redirect('lesson_tracker')
 
 
-# ---------------------------------------------------------
-# Баллы учеников
-# ---------------------------------------------------------
-
 @teacher_required
 def add_point(request, student_id):
     state = _get_state(request)
@@ -565,10 +537,6 @@ def clear_class(request):
     return redirect('lesson_tracker')
 
 
-# ---------------------------------------------------------
-# Предупреждение о неуспеваемости
-# ---------------------------------------------------------
-
 @teacher_required
 def update_ee(request):
     if request.method == 'POST':
@@ -587,10 +555,6 @@ def update_ee(request):
 
     return redirect('lesson_tracker')
 
-
-# ---------------------------------------------------------
-# Завершение урока и сохранение
-# ---------------------------------------------------------
 
 @teacher_required
 def finish_lesson(request):
@@ -634,10 +598,6 @@ def finish_lesson(request):
     return redirect('lesson_tracker')
 
 
-# ---------------------------------------------------------
-# Экспорт текущего урока
-# ---------------------------------------------------------
-
 @teacher_required
 def export_excel(request):
     state = _get_state(request)
@@ -673,10 +633,6 @@ def export_excel(request):
     return _excel_response(wb, raw_name)
 
 
-# ---------------------------------------------------------
-# Экспорт сохранённого урока
-# ---------------------------------------------------------
-
 @teacher_required
 def export_saved_lesson(request, lesson_id):
     teacher_code = str(request.user.pk)
@@ -699,10 +655,6 @@ def export_saved_lesson(request, lesson_id):
 
     return _excel_response(wb, lesson.title)
 
-
-# ---------------------------------------------------------
-# Экспорт всех уроков за день
-# ---------------------------------------------------------
 
 @teacher_required
 def export_day_excel(request):
@@ -745,10 +697,6 @@ def export_day_excel(request):
         f'Все_уроки_{date.today().strftime("%d.%m.%Y")}'
     )
 
-
-# ---------------------------------------------------------
-# Удаление сохранённого урока
-# ---------------------------------------------------------
 
 @teacher_required
 def delete_saved_lesson(request, lesson_id):
