@@ -1,9 +1,9 @@
-from django.db.models import QuerySet
 from django.core.exceptions import ValidationError
+from django.db.models import QuerySet
 
 from core.utils import normalize_class_str, normalize_text
-from .models import CardAssignment, Privilege, PrivilegeRequest
 from users.models import Subject, User
+from .models import CardAssignment, Privilege, PrivilegeRequest, Trimester
 
 MATH_JUNIOR_ONLY = {'Математика'}
 MATH_SENIOR_ONLY = {'Алгебра', 'Геометрия', 'Вероятность и статистика'}
@@ -23,15 +23,14 @@ def validate_subject_for_grade(subject: Subject, grade_num: int) -> None:
         )
 
 
-
 def authenticate_student_card(full_name: str, class_str: str) -> CardAssignment | None:
-    """Ищет активную карту ученика в текущем триместре по нормализованным ФИО и классу."""
+    """Ищет активную карту ученика в текущем периоде (триместре или полугодии)."""
     norm_name = normalize_text(full_name)
     norm_class = normalize_class_str(class_str)
     if not norm_name or not norm_class:
         return None
 
-    return (
+    card = (
         CardAssignment.objects.select_related('student', 'trimester')
         .filter(
             trimester__is_active=True,
@@ -40,6 +39,13 @@ def authenticate_student_card(full_name: str, class_str: str) -> CardAssignment 
         )
         .first()
     )
+    if not card:
+        return None
+
+    expected_type = Trimester.get_period_type_for_grade(card.student.grade_num)
+    if card.trimester.period_type != expected_type:
+        return None
+    return card
 
 
 def get_available_privileges_for_card(card: CardAssignment) -> list[dict]:
@@ -71,8 +77,9 @@ def get_available_privileges_for_card(card: CardAssignment) -> list[dict]:
 
         else:
             if priv.code in used_codes:
+                period_word = 'полугодии' if card.trimester.is_semester else 'триместре'
                 is_available = False
-                unavailable_reason = 'Уже использовано в этом триместре'
+                unavailable_reason = f'Уже использовано в этом {period_word}'
             elif card.remaining_limit == 0:
                 is_available = False
                 unavailable_reason = 'Закончился лимит карты'
@@ -112,7 +119,7 @@ def get_teachers_catalog() -> list[dict]:
 
 
 def get_teacher_requests(user: User) -> QuerySet[PrivilegeRequest]:
-    """Возвращает заявки активного триместра, адресованные лично текущему учителю."""
+    """Возвращает заявки активных периодов, адресованные лично текущему учителю."""
     return (
         PrivilegeRequest.objects.select_related(
             'card__student', 'privilege', 'subject', 'corpus'
@@ -127,7 +134,7 @@ def get_teacher_requests(user: User) -> QuerySet[PrivilegeRequest]:
 
 
 def get_head_teacher_requests() -> QuerySet[PrivilegeRequest]:
-    """Возвращает беспредметные заявки (№1 и №6) активного триместра для завуча."""
+    """Возвращает беспредметные заявки (№1 и №6) активных периодов для завуча."""
     return (
         PrivilegeRequest.objects.select_related('card__student', 'privilege')
         .filter(

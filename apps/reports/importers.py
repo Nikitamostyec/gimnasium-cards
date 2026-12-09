@@ -80,7 +80,6 @@ def parse_students_file(
 
         raw_name, raw_class, raw_card = cells[0], cells[1], cells[2]
 
-        # Пропускаем шапку таблицы (даже если перед ней были пустые строки)
         header_check = raw_name.lower()
         if not valid_rows and not errors and (
             'фи' in header_check or 'ученик' in header_check or 'фамилия' in header_check
@@ -137,26 +136,54 @@ def parse_students_file(
 
 
 @transaction.atomic
-def commit_imported_students(trimester: Trimester, parsed_rows: list[dict]) -> int:
-    """Сохраняет проверенный список учеников и назначает им карты в выбранном триместре."""
+def commit_imported_students(
+    parsed_rows: list[dict],
+    selected_trimester: Trimester | None = None,
+) -> int:
+    """Сохраняет учеников и назначает карты в выбранный или автоматически определённый период."""
+    active_trimester = Trimester.objects.filter(
+        is_active=True,
+        period_type=Trimester.PeriodType.TRIMESTER,
+    ).first()
+    active_semester = Trimester.objects.filter(
+        is_active=True,
+        period_type=Trimester.PeriodType.SEMESTER,
+    ).first()
+
     created_or_updated = 0
     for item in parsed_rows:
+        grade_num = int(item['grade_num'])
+        if selected_trimester is not None:
+            target_period = selected_trimester
+        else:
+            target_period = active_semester if grade_num >= 10 else active_trimester
+
+        if not target_period:
+            period_label = (
+                'активное полугодие (10–11 кл.)'
+                if grade_num >= 10
+                else 'активный триместр (5–9 кл.)'
+            )
+            raise ValueError(
+                f'Не найдено {period_label}. Сначала создайте и активируйте период.'
+            )
+
         norm_name = normalize_text(item['full_name'])
-        norm_class = normalize_class_str(f"{item['grade_num']}{item['grade_letter']}")
+        norm_class = normalize_class_str(f"{grade_num}{item['grade_letter']}")
 
         student, _ = Student.objects.update_or_create(
             normalized_name=norm_name,
             normalized_class=norm_class,
             defaults={
                 'full_name': item['full_name'],
-                'grade_num': item['grade_num'],
+                'grade_num': grade_num,
                 'grade_letter': item['grade_letter'],
             },
         )
 
         CardAssignment.objects.get_or_create(
             student=student,
-            trimester=trimester,
+            trimester=target_period,
             defaults={'card_type': item['card_type']},
         )
         created_or_updated += 1

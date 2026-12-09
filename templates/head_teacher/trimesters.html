@@ -1,12 +1,12 @@
 {% extends 'base.html' %}
 
-{% block title %}Управление триместрами — Гимназия № 16{% endblock %}
+{% block title %}Управление триместрами и полугодиями — Гимназия № 16{% endblock %}
 
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
         <span class="text-muted small text-uppercase fw-semibold">Настройки учебного процесса</span>
-        <h2 class="fw-bold mb-0 mt-1">Управление триместрами</h2>
+        <h2 class="fw-bold mb-0 mt-1">Управление триместрами и полугодиями</h2>
     </div>
     <a href="{% url 'cards:head_dashboard' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-medium">
         <i class="bi bi-arrow-left me-1"></i> Назад к заявкам
@@ -14,14 +14,14 @@
 </div>
 
 <div class="row g-4">
-    <!-- Левая колонка: Создание триместра -->
+    <!-- Левая колонка: Создание периода -->
     <div class="col-md-5">
         <div class="bento-card p-4 h-100">
             <div class="d-flex align-items-center gap-2 mb-3">
                 <div class="privilege-icon bg-primary-subtle text-primary" style="width: 38px; height: 38px; font-size: 1.1rem;">
                     <i class="bi bi-calendar-plus"></i>
                 </div>
-                <h5 class="fw-bold mb-0">Новый триместр</h5>
+                <h5 class="fw-bold mb-0">Новый учебный период</h5>
             </div>
 
             <form method="post">
@@ -49,20 +49,20 @@
                     </div>
                 {% endfor %}
                 <button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fw-semibold shadow-sm mt-2">
-                    <i class="bi bi-plus-circle me-1"></i> Создать триместр
+                    <i class="bi bi-plus-circle me-1"></i> Создать период
                 </button>
             </form>
         </div>
     </div>
 
-    <!-- Правая колонка: Список триместров -->
+    <!-- Правая колонка: Список периодов -->
     <div class="col-md-7">
         <div class="bento-card overflow-hidden h-100">
             <div class="p-4 pb-3 d-flex align-items-center gap-2">
                 <div class="privilege-icon bg-success-subtle text-success" style="width: 38px; height: 38px; font-size: 1.1rem;">
                     <i class="bi bi-calendar3"></i>
                 </div>
-                <h5 class="fw-bold mb-0">Список триместров</h5>
+                <h5 class="fw-bold mb-0">Список триместров и полугодий</h5>
             </div>
 
             <div class="table-responsive">
@@ -70,6 +70,7 @@
                     <thead>
                         <tr>
                             <th class="ps-4">Название</th>
+                            <th>Параллели</th>
                             <th>Статус</th>
                             <th class="text-end pe-4">Действие</th>
                         </tr>
@@ -77,11 +78,29 @@
                     <tbody>
                         {% for trim in trimesters %}
                             <tr>
-                                <td class="ps-4 fw-semibold">{{ trim.name }}</td>
+                                <td class="ps-4">
+                                    <div class="fw-semibold">{{ trim.name }}</div>
+                                    {% if trim.start_date or trim.end_date %}
+                                        <div class="text-muted small">
+                                            {{ trim.start_date|date:"d.m.Y"|default:"—" }} — {{ trim.end_date|date:"d.m.Y"|default:"—" }}
+                                        </div>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if trim.is_semester %}
+                                        <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-2 py-1 fw-semibold">
+                                            Полугодие (10–11 кл.)
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-info-subtle text-info-emphasis rounded-pill px-2 py-1 fw-semibold">
+                                            Триместр (5–9 кл.)
+                                        </span>
+                                    {% endif %}
+                                </td>
                                 <td>
                                     {% if trim.is_active %}
                                         <span class="badge bg-success-subtle text-success rounded-pill px-3 py-2 fw-semibold">
-                                            <i class="bi bi-check-circle-fill me-1"></i>Активный
+                                            Активный
                                         </span>
                                     {% else %}
                                         <span class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-2">
@@ -98,15 +117,19 @@
                                             </button>
                                         </form>
                                     {% else %}
-                                        <span class="text-muted small fw-medium">Текущий</span>
+                                        <form method="post" action="{% url 'reports:archive_trimester' trim.pk %}">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-medium">
+                                                В архив
+                                            </button>
+                                        </form>
                                     {% endif %}
                                 </td>
                             </tr>
                         {% empty %}
                             <tr>
-                                <td colspan="3" class="text-center text-muted py-5">
-                                    <i class="bi bi-calendar-x fs-2 d-block mb-2 opacity-50"></i>
-                                    Триместры ещё не созданы.
+                                <td colspan="4" class="text-center text-muted py-5">
+                                    Учебные периоды ещё не созданы.
                                 </td>
                             </tr>
                         {% endfor %}

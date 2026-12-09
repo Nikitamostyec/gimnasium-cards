@@ -21,27 +21,66 @@ def generate_activation_code() -> str:
 
 
 class Trimester(models.Model):
-    """Учебный триместр, определяющий срок действия карт."""
+    """Учебный период (триместр для 7–9 классов или полугодие для 10–11 классов)."""
 
-    name = models.CharField('Название триместра', max_length=100)
-    is_active = models.BooleanField('Активный триместр', default=False)
+    class PeriodType(models.TextChoices):
+        TRIMESTER = 'TRIMESTER', 'Триместр (7–9 классы)'
+        SEMESTER = 'SEMESTER', 'Полугодие (10–11 классы)'
+
+    name = models.CharField('Название периода', max_length=100)
+    period_type = models.CharField(
+        'Тип периода',
+        max_length=15,
+        choices=PeriodType.choices,
+        default=PeriodType.TRIMESTER,
+        db_index=True,
+    )
+    start_date = models.DateField('Дата начала', null=True, blank=True)
+    end_date = models.DateField('Дата окончания', null=True, blank=True)
+    is_active = models.BooleanField('Активный период', default=False)
     created_at = models.DateTimeField('Дата создания', auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Триместр'
-        verbose_name_plural = 'Триместры'
+        verbose_name = 'Учебный период'
+        verbose_name_plural = 'Учебные периоды'
         ordering = ['-created_at']
 
+    @classmethod
+    def get_period_type_for_grade(cls, grade_num: int) -> str:
+        """Возвращает тип периода в зависимости от номера класса."""
+        return cls.PeriodType.SEMESTER if grade_num >= 10 else cls.PeriodType.TRIMESTER
+
+    @classmethod
+    def get_active_for_grade(cls, grade_num: int):
+        """Возвращает активный триместр (для <10 кл.) или активное полугодие (для 10–11 кл.)."""
+        p_type = cls.get_period_type_for_grade(grade_num)
+        return cls.objects.filter(is_active=True, period_type=p_type).first()
+
     def save(self, *args, **kwargs):
-        """Обеспечивает уникальность активного триместра в системе."""
+        """Обеспечивает независимую активность: 1 активный триместр и 1 активное полугодие."""
         if self.is_active:
-            Trimester.objects.filter(is_active=True).exclude(pk=self.pk).update(
-                is_active=False
-            )
+            Trimester.objects.filter(
+                is_active=True,
+                period_type=self.period_type,
+            ).exclude(pk=self.pk).update(is_active=False)
         super().save(*args, **kwargs)
 
+    @property
+    def is_semester(self) -> bool:
+        return self.period_type == self.PeriodType.SEMESTER
+
+    @classmethod
+    def archive_expired(cls) -> int:
+        """Автоматически переводит в архив периоды, дата окончания которых уже прошла."""
+        today = timezone.localdate()
+        return cls.objects.filter(
+            is_active=True,
+            end_date__isnull=False,
+            end_date__lt=today,
+        ).update(is_active=False)
+
     def __str__(self):
-        return self.name
+        return f'{self.name} ({self.get_period_type_display()})'
 
 
 class Student(models.Model):
@@ -321,4 +360,3 @@ class PrivilegeRequest(models.Model):
 
     def __str__(self):
         return f'Заявка #{self.pk}: {self.card.student} — {self.privilege.name}'
-

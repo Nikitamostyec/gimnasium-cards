@@ -9,6 +9,7 @@ from .views import (
     StudentImportView,
     TrimesterActivateView,
     TrimesterManageView,
+    TrimesterArchiveView,
 )
 
 app_name = 'reports'
@@ -31,5 +32,7 @@ urlpatterns = [
         'import/template/',
         DownloadImportTemplateView.as_view(),
         name='download_import_template',
-    )
+    ),
+    path('trimesters/<int:pk>/archive/', TrimesterArchiveView.as_view(), name='archive_trimester'),
+
 ]

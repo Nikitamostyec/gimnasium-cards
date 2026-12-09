@@ -6,8 +6,13 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from cards.models import CardAssignment, PrivilegeRequest, Trimester
 
 
-def generate_trimester_report_xlsx(trimester: Trimester) -> bytes:
-    """Формирует сводный Excel-отчет по картам и заявкам за выбранный триместр."""
+def generate_trimester_report_xlsx(trimesters: Trimester | list[Trimester]) -> bytes:
+    """Формирует сводный Excel-отчет по картам и заявкам за один или несколько периодов."""
+    if isinstance(trimesters, Trimester):
+        periods = [trimesters]
+    else:
+        periods = list(trimesters)
+
     workbook = openpyxl.Workbook()
 
     ws_summary = workbook.active
@@ -20,6 +25,7 @@ def generate_trimester_report_xlsx(trimester: Trimester) -> bytes:
         'ФИ ученика',
         'Код активации',
         'Класс',
+        'Учебный период',
         'Тип карты',
         'Общий лимит',
         'Использовано',
@@ -32,8 +38,8 @@ def generate_trimester_report_xlsx(trimester: Trimester) -> bytes:
         cell.alignment = Alignment(horizontal='center')
 
     cards = (
-        CardAssignment.objects.select_related('student')
-        .filter(trimester=trimester)
+        CardAssignment.objects.select_related('student', 'trimester')
+        .filter(trimester__in=periods)
         .order_by('student__grade_num', 'student__grade_letter', 'student__full_name')
     )
 
@@ -47,6 +53,7 @@ def generate_trimester_report_xlsx(trimester: Trimester) -> bytes:
             card.student.full_name,
             code_value,
             f'{card.student.grade_num}{card.student.grade_letter}',
+            card.trimester.name,
             'Золотая' if card.card_type == CardAssignment.CardType.GOLD else 'Серебряная',
             card.limit,
             card.used,
@@ -59,6 +66,7 @@ def generate_trimester_report_xlsx(trimester: Trimester) -> bytes:
         'Дата подачи',
         'ФИ ученика',
         'Класс',
+        'Учебный период',
         'Привилегия',
         'Предмет / Дата',
         'Статус',
@@ -73,9 +81,9 @@ def generate_trimester_report_xlsx(trimester: Trimester) -> bytes:
 
     requests = (
         PrivilegeRequest.objects.select_related(
-            'card__student', 'privilege', 'subject', 'processed_by'
+            'card__student', 'card__trimester', 'privilege', 'subject', 'processed_by'
         )
-        .filter(card__trimester=trimester)
+        .filter(card__trimester__in=periods)
         .order_by('-created_at')
     )
 
@@ -92,6 +100,7 @@ def generate_trimester_report_xlsx(trimester: Trimester) -> bytes:
             req.created_at.strftime('%d.%m.%Y %H:%M'),
             req.card.student.full_name,
             f'{req.card.student.grade_num}{req.card.student.grade_letter}',
+            req.card.trimester.name,
             req.privilege.name,
             details,
             req.get_status_display(),
@@ -137,4 +146,3 @@ def generate_import_template_xlsx() -> bytes:
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
-

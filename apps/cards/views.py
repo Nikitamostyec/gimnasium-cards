@@ -18,7 +18,7 @@ from .forms import (
     RejectRequestForm,
     StudentAccountLoginForm,
 )
-from .models import CardAssignment, Privilege, PrivilegeRequest, Student
+from .models import CardAssignment, Privilege, PrivilegeRequest, Student, Trimester
 from .selectors import (
     get_available_privileges_for_card,
     get_head_teacher_requests,
@@ -26,6 +26,24 @@ from .selectors import (
     get_teachers_catalog,
 )
 from .services import RequestService
+
+
+def _get_student_active_card(user) -> CardAssignment | None:
+    """Возвращает карту ученика для активного периода его параллели (триместр или полугодие)."""
+    Trimester.archive_expired()
+    student_profile = getattr(user, 'student_profile', None)
+    if not student_profile:
+        return None
+    expected_period_type = Trimester.get_period_type_for_grade(student_profile.grade_num)
+    return (
+        CardAssignment.objects.select_related('student', 'trimester')
+        .filter(
+            student=student_profile,
+            trimester__is_active=True,
+            trimester__period_type=expected_period_type,
+        )
+        .first()
+    )
 
 
 class StudentLoginView(LoginView):
@@ -111,66 +129,15 @@ class StudentActivateCardView(StudentRequiredMixin, View):
 
 
 class StudentDashboardView(StudentRequiredMixin, TemplateView):
-    """Личный кабинет любого ученика (с картой или без карты)."""
-
-    template_name = 'student/dashboard.html'
-
-    def get_active_card(self) -> CardAssignment | None:
-        student_profile = getattr(self.request.user, 'student_profile', None)
-        if not student_profile:
-            return None
-        return (
-            CardAssignment.objects.select_related('student', 'trimester')
-            .filter(student=student_profile, trimester__is_active=True)
-            .first()
-        )
-
-    def get_context_data(self, **kwargs):
-        RequestService.process_stale_requests()
-        context = super().get_context_data(**kwargs)
-
-        card = self.get_active_card()
-        context['card'] = card
-        context['activate_form'] = ActivateCardForm()
-        context['teachers_catalog_json'] = get_teachers_catalog()
-
-        if card:
-            context['privileges_info'] = get_available_privileges_for_card(card)
-            context['requests'] = (
-                PrivilegeRequest.objects.select_related(
-                    'privilege', 'subject', 'teacher', 'corpus'
-                )
-                .filter(card=card)
-                .order_by('-created_at')
-            )
-            selected_code = self.request.GET.get('privilege')
-            if selected_code:
-                selected_priv = Privilege.objects.filter(code=selected_code).first()
-                if selected_priv:
-                    context['selected_privilege'] = selected_priv
-                    context['form'] = CreatePrivilegeRequestForm(
-                        initial={'privilege_code': selected_priv.code},
-                        grade_num=card.student.grade_num,
-                    )
-        return context
-
-
-class StudentDashboardView(StudentRequiredMixin, TemplateView):
     """Личный кабинет ученика с жёсткой проверкой доступа к параметрам формы."""
 
     template_name = 'student/dashboard.html'
 
     def get_active_card(self) -> CardAssignment | None:
-        student_profile = getattr(self.request.user, 'student_profile', None)
-        if not student_profile:
-            return None
-        return (
-            CardAssignment.objects.select_related('student', 'trimester')
-            .filter(student=student_profile, trimester__is_active=True)
-            .first()
-        )
+        return _get_student_active_card(self.request.user)
 
     def get_context_data(self, **kwargs):
+        RequestService.process_stale_requests()
         context = super().get_context_data(**kwargs)
         card = self.get_active_card()
         context['card'] = card
@@ -204,7 +171,8 @@ class StudentDashboardView(StudentRequiredMixin, TemplateView):
                 selected_priv = priv_entry['privilege']
                 context['selected_privilege'] = selected_priv
                 context['form'] = CreatePrivilegeRequestForm(
-                    initial={'privilege_code': selected_priv.code}
+                    initial={'privilege_code': selected_priv.code},
+                    grade_num=card.student.grade_num,
                 )
         return context
 
@@ -240,14 +208,7 @@ class StudentCreateRequestView(StudentRequiredMixin, View):
         )
 
     def post(self, request, *args, **kwargs):
-        student_profile = getattr(request.user, 'student_profile', None)
-        card = (
-            CardAssignment.objects.select_related('student', 'trimester')
-            .filter(student=student_profile, trimester__is_active=True)
-            .first()
-            if student_profile
-            else None
-        )
+        card = _get_student_active_card(request.user)
         if not card:
             raise PermissionDenied('У вас нет активной карты привилегий.')
 
@@ -285,7 +246,6 @@ class StudentCreateRequestView(StudentRequiredMixin, View):
             return self._render_dashboard_with_form_error(request, card, privilege_code, form)
 
 
-
 class StudentRequestFormPartialView(StudentRequiredMixin, View):
     """Отдаёт HTMX-фрагмент формы строго по внутреннему HTMX-запросу и при наличии прав."""
 
@@ -293,16 +253,9 @@ class StudentRequestFormPartialView(StudentRequiredMixin, View):
         if request.headers.get('HX-Request') != 'true':
             raise PermissionDenied('Прямой доступ к фрагменту формы запрещён.')
 
-        student_profile = getattr(request.user, 'student_profile', None)
-        card = (
-            CardAssignment.objects.select_related('student', 'trimester')
-            .filter(student=student_profile, trimester__is_active=True)
-            .first()
-            if student_profile
-            else None
-        )
+        card = _get_student_active_card(request.user)
         if not card:
-            raise PermissionDenied('У вас нет активной карты на текущий триместр.')
+            raise PermissionDenied('У вас нет активной карты на текущий учебный период.')
 
         privilege = get_object_or_404(Privilege, code=code)
 
@@ -335,6 +288,7 @@ class TeacherDashboardView(TeacherRequiredMixin, TemplateView):
     template_name = 'teacher/dashboard.html'
 
     def get_context_data(self, **kwargs):
+        Trimester.archive_expired()
         RequestService.process_stale_requests()
         context = super().get_context_data(**kwargs)
         all_requests = get_teacher_requests(self.request.user)
@@ -360,6 +314,7 @@ class HeadTeacherDashboardView(HeadTeacherRequiredMixin, TemplateView):
     template_name = 'head_teacher/dashboard.html'
 
     def get_context_data(self, **kwargs):
+        Trimester.archive_expired()
         RequestService.process_stale_requests()
         context = super().get_context_data(**kwargs)
         all_requests = get_head_teacher_requests()
