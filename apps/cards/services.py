@@ -191,6 +191,7 @@ class RequestService:
                 f'• Предмет: {subject_name}\n'
                 f'• Номер заявки: #{new_request.pk}\n\n'
                 f'Пожалуйста, зайдите в ваш личный кабинет на портале Гимназии № 16, чтобы рассмотреть заявку.'
+                f'Перейти в кабинет: https://gim16cards.ru'
             )
             transaction.on_commit(
                 lambda: _send_notification_async(
