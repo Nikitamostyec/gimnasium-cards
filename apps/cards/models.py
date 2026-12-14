@@ -342,6 +342,11 @@ class PrivilegeRequest(models.Model):
         'Списано из резерва (для №5)',
         default=False,
     )
+    last_reminded_at = models.DateTimeField(
+        'Время последнего напоминания учителю',
+        null=True,
+        blank=True,
+    )
     created_at = models.DateTimeField('Дата подачи', auto_now_add=True)
     updated_at = models.DateTimeField('Дата обновления', auto_now=True)
     processed_by = models.ForeignKey(

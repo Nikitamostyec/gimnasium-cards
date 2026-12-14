@@ -7,8 +7,10 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
-from .selectors import validate_subject_for_grade
+from django.db import transaction
+from django.db.models import Q
 
+from .selectors import validate_subject_for_grade
 from users.models import Corpus, Subject, User
 from .models import CardAssignment, Privilege, PrivilegeRequest
 
@@ -190,7 +192,7 @@ class RequestService:
                 f'• Корпус: {corpus_name}\n'
                 f'• Предмет: {subject_name}\n'
                 f'• Номер заявки: #{new_request.pk}\n\n'
-                f'Пожалуйста, зайдите в ваш личный кабинет на портале Гимназии № 16, чтобы рассмотреть заявку.'
+                f'Пожалуйста, зайдите в ваш личный кабинет на портале Гимназии № 16, чтобы рассмотреть заявку.\n\n'
                 f'Перейти в кабинет: https://gim16cards.ru'
             )
             transaction.on_commit(
@@ -300,10 +302,9 @@ class RequestService:
                 card.used -= 1
                 card.save(update_fields=['used'])
 
-
     @classmethod
     def process_stale_requests(cls) -> dict[str, int]:
-        """Автоматически закрывает просроченные заявки с возвратом лимита и напоминает о зависших."""
+        """Автоматически закрывает просроченные заявки с возвратом лимита и напоминает раз в день."""
         today = timezone.localdate()
         now = timezone.now()
         expired_count = 0
@@ -376,29 +377,50 @@ class RequestService:
                 locked_req.save(update_fields=['status', 'rejection_reason', 'updated_at'])
                 expired_count += 1
 
-        remind_qs = PrivilegeRequest.objects.select_related(
-            'card__student', 'privilege', 'subject', 'teacher'
-        ).filter(
-            status=PrivilegeRequest.Status.NEW,
-            created_at__lte=now - timedelta(days=3),
-            created_at__gt=now - timedelta(days=4),
-            teacher__isnull=False,
+        one_day_ago = now - timedelta(days=1)
+        remind_qs = (
+            PrivilegeRequest.objects.select_related(
+                'card__student', 'privilege', 'subject', 'teacher'
+            )
+            .filter(
+                status=PrivilegeRequest.Status.NEW,
+                created_at__lte=now - timedelta(days=3),
+                created_at__gt=now - timedelta(days=7),
+                teacher__isnull=False,
+            )
+            .filter(Q(last_reminded_at__isnull=True) | Q(last_reminded_at__lte=one_day_ago))
         )
 
         for req in remind_qs:
-            if req.teacher and req.teacher.email:
-                subject_line = (
-                    f'Напоминание: заявка #{req.id} от {req.card.student.full_name} ожидает ответа'
+            with transaction.atomic():
+                locked_req = (
+                    PrivilegeRequest.objects.select_for_update()
+                    .select_related('card__student', 'privilege', 'teacher')
+                    .get(id=req.id)
                 )
-                body = (
-                    f'Здравствуйте, {req.teacher.get_full_name() or req.teacher.username}!\n\n'
-                    f'Заявка #{req.id} от ученика {req.card.student.full_name} '
-                    f'({req.card.student.grade_num}{req.card.student.grade_letter} класс) '
-                    f'на привилегию «{req.privilege.name}» ожидает вашего решения уже более 3 дней.\n'
-                    f'Через 7 дней после подачи нерассмотренная заявка будет автоматически отменена с возвратом балла ученику.\n\n'
-                    f'Перейти в кабинет: https://gim16cards.ru'
-                )
-                _send_notification_async(subject_line, body, req.teacher.email)
-                reminded_count += 1
+                if locked_req.status != PrivilegeRequest.Status.NEW:
+                    continue
+                if locked_req.last_reminded_at and locked_req.last_reminded_at > one_day_ago:
+                    continue
+
+                locked_req.last_reminded_at = now
+                locked_req.save(update_fields=['last_reminded_at'])
+
+                if locked_req.teacher and locked_req.teacher.email:
+                    subject_line = (
+                        f'Напоминание: заявка #{locked_req.id} от {locked_req.card.student.full_name} ожидает ответа'
+                    )
+                    body = (
+                        f'Здравствуйте, {locked_req.teacher.get_full_name() or locked_req.teacher.username}!\n\n'
+                        f'Заявка #{locked_req.id} от ученика {locked_req.card.student.full_name} '
+                        f'({locked_req.card.student.grade_num}{locked_req.card.student.grade_letter} класс) '
+                        f'на привилегию «{locked_req.privilege.name}» ожидает вашего решения.\n'
+                        f'Через 7 дней после подачи нерассмотренная заявка будет автоматически отменена с возвратом балла ученику.\n\n'
+                        f'Перейти в кабинет: https://gim16cards.ru'
+                    )
+                    transaction.on_commit(
+                        lambda s=subject_line, b=body, e=locked_req.teacher.email: _send_notification_async(s, b, e)
+                    )
+                    reminded_count += 1
 
         return {'expired': expired_count, 'reminded': reminded_count}
